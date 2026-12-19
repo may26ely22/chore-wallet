@@ -395,7 +395,7 @@
     }
     function pendingLabel(status) {
       if (isParentAuthenticated) return status === "pending" ? "承認待ち" : status === "approved" ? "承認済み" : "却下";
-      return status === "pending" ? "しょうにんまち" : status === "approved" ? "ごうかく" : "みおくり";
+      return status === "pending" ? "ごうかくまち" : status === "approved" ? "ごうかく" : "みおくり";
     }
     function renderNavLabels() {
       const map = isParentAuthenticated
@@ -447,9 +447,9 @@
     function selectAccountDirect(id) { if (!isParentAuthenticated) return; currentAccountId = id; renderAll(); }
     function renderApprovalsSection(acc) {
       const list = (acc.pendingApprovals || []).filter(item => item.status === "pending");
-      const title = isParentAuthenticated ? "承認待ち一覧" : "しょうにんまち いちらん";
+      const title = isParentAuthenticated ? "承認待ち一覧" : "ごうかくまち いちらん";
       if (!list.length) {
-        const empty = isParentAuthenticated ? "承認待ちはありません。" : "いまは しょうにんまち は ないよ。";
+        const empty = isParentAuthenticated ? "承認待ちはありません。" : "いまは ごうかくまち は ないよ。";
         return `<div class="card"><strong>${title}</strong><p class="muted" style="margin:0;">${empty}</p></div>`;
       }
       return `<div class="card"><strong>${title}</strong>${list.map(item => `
@@ -466,7 +466,7 @@
       } else if (currentTab === "chores") {
         el.innerHTML = `${renderApprovalsSection(acc)}<div class="card"><div class="card-header"><strong>${isParentAuthenticated ? "お手伝い一覧" : "おてつだい いちらん"}</strong>${isParentAuthenticated ? `<button class="primary" onclick="openChoreModal()">＋ 追加</button>` : ""}</div>${state.chores.map((c, idx) => {
           const waiting = acc.pendingApprovals.some(p => p.choreId === c.id && p.status === "pending");
-          const waitText = isParentAuthenticated ? "承認待ち中" : "しょうにんまち ちゅう";
+          const waitText = isParentAuthenticated ? "承認待ち中" : "ごうかくまち ちゅう";
           const doneText = isParentAuthenticated ? `完了 (+${c.points}pt)` : `できた (+${c.points}pt)`;
           return `<div class="list-item"><div><strong>${c.title}</strong><div class="muted">+${c.points} pt</div></div><div class="actions">${waiting ? `<button disabled>${waitText}</button>` : `<button class="primary" onclick="submitChore('${c.id}')">${doneText}</button>`}${isParentAuthenticated ? `<button class="mini" ${idx===0?"disabled":""} onclick="moveListItem('chores',${idx},-1)">↑</button><button class="mini" ${idx===state.chores.length-1?"disabled":""} onclick="moveListItem('chores',${idx},1)">↓</button><button onclick="openChoreModal('${c.id}')">編集</button><button class="danger" onclick="deleteChore('${c.id}')">削除</button>` : ""}</div></div>`;
         }).join("")}</div>`;
@@ -510,7 +510,7 @@
       const acc = getAccount(), c = state.chores.find(x => x.id === choreId);
       if (!c || acc.pendingApprovals.some(p => p.choreId === choreId && p.status === "pending")) return;
       acc.pendingApprovals.unshift({ id: "p-" + Date.now(), choreId: c.id, title: c.title, points: c.points, status: "pending", time: new Date().toLocaleString("ja-JP", { month:"numeric", day:"numeric", hour:"2-digit", minute:"2-digit" }) });
-      saveState(); renderAll(); toast(isParentAuthenticated ? "承認待ちに追加しました" : "しょうにんまち に だしたよ！");
+      saveState(); renderAll(); toast(isParentAuthenticated ? "承認待ちに追加しました" : "ごうかくまち に だしたよ！");
     }
     function approveItem(accId, itemId) {
       if (!isParentAuthenticated) return;
@@ -611,7 +611,7 @@
     };
     document.getElementById("lockBtn").onclick = () => { isParentAuthenticated = false; renderAll(); toast("ロック したよ"); };
     document.getElementById("parentModeBtn").onclick = () => {
-      if (!isParentAuthenticated && prompt("親PIN（0526）") !== PARENT_PIN) return toast("ピン が ちがうよ");
+      if (!isParentAuthenticated && prompt("親PIN（記念日を４桁入力してね‼）") !== PARENT_PIN) return toast("ピン が ちがうよ");
       isParentAuthenticated = true; openParentPanel();
     };
     function openParentPanel() {
