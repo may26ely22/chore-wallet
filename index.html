@@ -57,6 +57,7 @@
     .badge.pending { background: #fef3c7; color: #b45309; }
     .badge.papa { background: #e0f2fe; color: #0369a1; }
     .badge.mama { background: #fce7f3; color: #be185d; }
+    .badge.other { background: #ede9fe; color: #6d28d9; }
     main { max-width: 780px; margin: 0 auto; padding: 14px; display: grid; gap: 14px; }
     .summary-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
     .summary-card { background: var(--card); border: 2px solid var(--border); border-radius: 14px; padding: 10px 12px; text-align: left; }
@@ -142,6 +143,7 @@
 
     const STORAGE_KEY = "choreWallet_sync_v1";
     const GIVER_KEY = "choreWallet_lastGiver";
+    const CUSTOM_GIVER_KEY = "choreWallet_customGiver";
     const SOUND_MODE_KEY = "choreWallet_soundMode";
     const PARENT_PIN = "0526";
 
@@ -209,6 +211,8 @@
     let currentTab = "home";
     let isParentAuthenticated = false;
     let lastGiver = localStorage.getItem(GIVER_KEY) || "papa";
+    if (!["papa", "mama", "custom"].includes(lastGiver)) lastGiver = "papa";
+    let lastCustomGiver = localStorage.getItem(CUSTOM_GIVER_KEY) || "";
     let soundMode = localStorage.getItem(SOUND_MODE_KEY) || "chime";
     if (!SOUND_ORDER.includes(soundMode)) soundMode = "chime";
     let supabaseClient = null;
@@ -386,7 +390,8 @@
         .replace(/^承認:/, "ごうかく:")
         .replace(/^却下:/, "みおくり:")
         .replace(/^ご褒美交換:/, "ごほうび こうかん:")
-        .replace(/^スクラッチ当たり/, "スクラッチ あたり");
+        .replace(/^スクラッチ当たり/, "スクラッチ あたり")
+        .replace(/おやちょうせい/g, "おやから");
     }
     function formatChildHistoryNote(note) {
       return String(note || "")
@@ -481,7 +486,10 @@
     function renderHistoryRow(acc, h, index) {
       const title = isParentAuthenticated ? h.title : formatChildHistoryTitle(h.title);
       const note = h.note ? (isParentAuthenticated ? h.note : formatChildHistoryNote(h.note)) : "";
-      const g = h.giver === "papa" ? `<span class="badge papa">${isParentAuthenticated ? "👨 パパから" : "👨 パパから"}</span>` : h.giver === "mama" ? `<span class="badge mama">${isParentAuthenticated ? "👩 ママから" : "👩 ママから"}</span>` : "";
+      let g = "";
+      if (h.giver === "papa") g = `<span class="badge papa">👨 パパから</span>`;
+      else if (h.giver === "mama") g = `<span class="badge mama">👩 ママから</span>`;
+      else if (h.giverName) g = `<span class="badge other">🎁 ${h.giverName}から</span>`;
       const delBtn = isParentAuthenticated ? `<button class="mini danger" onclick="deleteHistoryItem('${acc.id}','${h.id}',${index})">削除</button>` : "";
       return `<div class="list-item"><div><strong>${title}</strong> ${g}<div class="muted">${h.time}${note ? ` ・ ${note}` : ""}</div></div><div class="actions"><strong>${h.delta ? `${h.delta > 0 ? "+" : ""}${h.delta} pt` : ""}</strong>${delBtn}</div></div>`;
     }
@@ -611,7 +619,7 @@
     };
     document.getElementById("lockBtn").onclick = () => { isParentAuthenticated = false; renderAll(); toast("ロック したよ"); };
     document.getElementById("parentModeBtn").onclick = () => {
-      if (!isParentAuthenticated && prompt("親PIN（記念日を４桁入力してね‼）") !== PARENT_PIN) return toast("ピン が ちがうよ");
+      if (!isParentAuthenticated && prompt("親PIN（0526）") !== PARENT_PIN) return toast("ピン が ちがうよ");
       isParentAuthenticated = true; openParentPanel();
     };
     function openParentPanel() {
@@ -622,9 +630,19 @@
           <div class="chip-group">
             <button class="chip ${lastGiver==="papa"?"selected":""}" onclick="setGiver('papa')">👨 パパから</button>
             <button class="chip ${lastGiver==="mama"?"selected":""}" onclick="setGiver('mama')">👩 ママから</button>
-            <button class="chip ${lastGiver==="none"?"selected":""}" onclick="setGiver('none')">🔒 指定なし</button>
+            <button class="chip ${lastGiver==="custom"?"selected":""}" onclick="setGiver('custom')">✍️ その他（入力）</button>
           </div>
-          <div class="actions"><button onclick="adjustPoints(50)">+50</button><button onclick="adjustPoints(100)">+100</button><button onclick="adjustPoints(-50)">-50</button></div>
+          ${lastGiver === "custom" ? `<input id="customGiverInput" type="text" value="${lastCustomGiver.replace(/"/g, "&quot;")}" placeholder="誰から？（例: おじいちゃん、おばあちゃん）" oninput="lastCustomGiver=this.value;localStorage.setItem('${CUSTOM_GIVER_KEY}',this.value)" />` : ""}
+          <div class="grid-2">
+            <input id="customPtInput" type="number" step="1" placeholder="ポイント数（例: 30, -20）" />
+            <input id="customReasonInput" type="text" placeholder="もらえた理由（例: テストがんばった）" />
+          </div>
+          <div class="actions">
+            <button class="primary" onclick="submitCustomPoints()">送る</button>
+            <button onclick="adjustPoints(50, document.getElementById('customReasonInput')?.value || '')">+50</button>
+            <button onclick="adjustPoints(100, document.getElementById('customReasonInput')?.value || '')">+100</button>
+            <button onclick="adjustPoints(-50, document.getElementById('customReasonInput')?.value || '')">-50</button>
+          </div>
         </div>
         <div class="card"><strong>アカウント管理</strong>
           ${state.accounts.map((a,i)=>`<div class="list-item"><div class="grid-2" style="flex:1;"><input id="n-${i}" value="${a.name}"/><input id="p-${i}" value="${a.pin}" maxlength="4"/><select id="t-${i}">${Object.entries(THEMES).map(([k,v])=>`<option value="${k}" ${a.theme===k?"selected":""}>${v.label}</option>`).join("")}</select><button onclick="saveAcc(${i})">保存</button></div></div>`).join("")}
@@ -634,7 +652,35 @@
       `);
     }
     function setGiver(g){ lastGiver=g; localStorage.setItem(GIVER_KEY,g); openParentPanel(); }
-    function adjustPoints(d){ const acc=getAccount(); acc.points+=d; addHistory(acc, lastGiver==="papa"?"パパから":lastGiver==="mama"?"ママから":"おやちょうせい", d, {giver:lastGiver}); saveState(); renderAll(); if (d > 0) playPointSound("add"); openParentPanel(); }
+    function resolveGiverInfo(){
+      if (lastGiver === "papa") return { giver: "papa", giverName: "", base: "パパから" };
+      if (lastGiver === "mama") return { giver: "mama", giverName: "", base: "ママから" };
+      const raw = (document.getElementById("customGiverInput")?.value ?? lastCustomGiver ?? "").trim();
+      if (!raw) return null;
+      lastCustomGiver = raw;
+      localStorage.setItem(CUSTOM_GIVER_KEY, raw);
+      const label = raw.endsWith("から") ? raw : `${raw}から`;
+      return { giver: "custom", giverName: raw.replace(/から$/, ""), base: label };
+    }
+    function adjustPoints(d, reason = ""){
+      const info = resolveGiverInfo();
+      if (!info) return toast("「誰から」を入力してください");
+      const acc = getAccount();
+      const cleanReason = String(reason || "").trim();
+      const title = cleanReason ? `${info.base}（${cleanReason}）` : info.base;
+      acc.points += d;
+      addHistory(acc, title, d, { giver: info.giver, giverName: info.giverName });
+      saveState(); renderAll();
+      if (d > 0) playPointSound("add");
+      openParentPanel();
+    }
+    function submitCustomPoints(){
+      const rawPt = document.getElementById("customPtInput")?.value.trim();
+      const reason = document.getElementById("customReasonInput")?.value.trim() || "";
+      const d = parseInt(rawPt, 10);
+      if (!rawPt || isNaN(d) || d === 0) return toast("0以外のポイント数を入力してください");
+      adjustPoints(d, reason);
+    }
     function saveAcc(i){ const n=document.getElementById(`n-${i}`).value.trim(), p=document.getElementById(`p-${i}`).value.trim(), t=document.getElementById(`t-${i}`).value; if(!n||!/^\d{4}$/.test(p)||p===PARENT_PIN) return toast("入力を確認してください"); state.accounts[i].name=n; state.accounts[i].pin=p; state.accounts[i].theme=t; saveState(); renderAll(); openParentPanel(); }
     function addAcc(){ const n=document.getElementById("nn").value.trim(), p=document.getElementById("np").value.trim(); if(!n||!/^\d{4}$/.test(p)||p===PARENT_PIN) return toast("入力を確認してください"); state.accounts.push({id:"acc-"+Date.now(),name:n,pin:p,theme:"emerald",points:0,count:0,tickets:0,pendingApprovals:[],history:[]}); saveState(); renderAll(); openParentPanel(); }
     function exportJson(){ const b=new Blob([JSON.stringify(state,null,2)],{type:"application/json"}); const u=URL.createObjectURL(b); const a=document.createElement("a"); a.href=u; a.download="chore-wallet-backup.json"; a.click(); URL.revokeObjectURL(u); }
