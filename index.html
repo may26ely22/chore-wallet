@@ -598,7 +598,7 @@
     };
     document.getElementById("lockBtn").onclick = () => { isParentAuthenticated = false; renderAll(); toast("ロック したよ"); };
     document.getElementById("parentModeBtn").onclick = () => {
-      if (!isParentAuthenticated && prompt("親PIN（0526）") !== PARENT_PIN) return toast("ピン が ちがうよ");
+      if (!isParentAuthenticated && prompt("親PIN（記念日を４桁で入力してね‼）") !== PARENT_PIN) return toast("ピン が ちがうよ");
       isParentAuthenticated = true; openParentPanel();
     };
     function openParentPanel() {
