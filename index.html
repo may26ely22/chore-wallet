@@ -434,16 +434,19 @@
       const bar = document.getElementById("summaryBar");
       if (isParentAuthenticated) {
         bar.style.display = "grid";
-        bar.innerHTML = state.accounts.map(a => `
+        bar.innerHTML = state.accounts.map(a => {
+          const pendingCount = (a.pendingApprovals || []).filter(p => p.status === "pending").length;
+          return `
           <button class="summary-card ${a.id === acc.id ? "active" : ""}" onclick="selectAccountDirect('${a.id}')">
-            <div style="display:flex;justify-content:space-between;"><strong>${a.name}</strong>${a.pendingApprovals.length ? `<span class="badge pending">承認待ち ${a.pendingApprovals.length}</span>` : ""}</div>
+            <div style="display:flex;justify-content:space-between;"><strong>${a.name}</strong>${pendingCount ? `<span class="badge pending">承認待ち ${pendingCount}</span>` : ""}</div>
             <div style="font-size:20px;font-weight:800;margin-top:4px;">${a.points} pt</div>
-          </button>`).join("");
+          </button>`;
+        }).join("");
       } else bar.style.display = "none";
     }
     function selectAccountDirect(id) { if (!isParentAuthenticated) return; currentAccountId = id; renderAll(); }
     function renderApprovalsSection(acc) {
-      const list = acc.pendingApprovals || [];
+      const list = (acc.pendingApprovals || []).filter(item => item.status === "pending");
       const title = isParentAuthenticated ? "承認待ち一覧" : "しょうにんまち いちらん";
       if (!list.length) {
         const empty = isParentAuthenticated ? "承認待ちはありません。" : "いまは しょうにんまち は ないよ。";
@@ -452,7 +455,7 @@
       return `<div class="card"><strong>${title}</strong>${list.map(item => `
         <div class="list-item">
           <div><strong>${item.title}</strong> <span class="badge">+${item.points} pt</span><div class="muted">${item.time} ・ ${pendingLabel(item.status)}${item.reason ? `（${isParentAuthenticated ? "理由" : "りゆう"}: ${item.reason}）` : ""}</div></div>
-          <div class="actions">${isParentAuthenticated && item.status === "pending" ? `<button class="success" onclick="approveItem('${acc.id}','${item.id}')">承認</button><button class="danger" onclick="rejectItem('${acc.id}','${item.id}')">承認しない</button>` : `<span class="badge pending">${pendingLabel(item.status)}</span>`}</div>
+          <div class="actions">${isParentAuthenticated ? `<button class="success" onclick="approveItem('${acc.id}','${item.id}')">承認</button><button class="danger" onclick="rejectItem('${acc.id}','${item.id}')">承認しない</button>` : `<span class="badge pending">${pendingLabel(item.status)}</span>`}</div>
         </div>`).join("")}</div>`;
     }
     function renderTab() {
@@ -511,23 +514,33 @@
     }
     function approveItem(accId, itemId) {
       if (!isParentAuthenticated) return;
-      const acc = state.accounts.find(a => a.id === accId), item = acc?.pendingApprovals.find(p => p.id === itemId);
-      if (!item || item.status !== "pending") return;
-      item.status = "approved";
+      const acc = state.accounts.find(a => a.id === accId);
+      const idx = acc?.pendingApprovals.findIndex(p => p.id === itemId);
+      if (idx === undefined || idx < 0) return;
+      const item = acc.pendingApprovals[idx];
+      if (item.status !== "pending") return;
+
       const prev = Math.floor(acc.count / 5);
       acc.points += item.points; acc.count += 1;
       const gain = Math.max(0, Math.floor(acc.count / 5) - prev);
       acc.tickets += gain;
       addHistory(acc, `ごうかく: ${item.title}`, item.points, { note: gain ? `スクラッチけん+${gain}` : "" });
+      acc.pendingApprovals.splice(idx, 1);
+
       saveState(); renderAll(); playPointSound("add"); toast("承認しました");
     }
     function rejectItem(accId, itemId) {
       if (!isParentAuthenticated) return;
-      const acc = state.accounts.find(a => a.id === accId), item = acc?.pendingApprovals.find(p => p.id === itemId);
-      if (!item || item.status !== "pending") return;
+      const acc = state.accounts.find(a => a.id === accId);
+      const idx = acc?.pendingApprovals.findIndex(p => p.id === itemId);
+      if (idx === undefined || idx < 0) return;
+      const item = acc.pendingApprovals[idx];
+      if (item.status !== "pending") return;
+
       const reason = prompt("承認しない理由（任意）", "") || "";
-      item.status = "rejected"; item.reason = reason;
       addHistory(acc, `みおくり: ${item.title}`, 0, { note: reason || "ポイント なし" });
+      acc.pendingApprovals.splice(idx, 1);
+
       saveState(); renderAll(); toast("却下しました");
     }
     function redeemReward(id) {
@@ -598,7 +611,7 @@
     };
     document.getElementById("lockBtn").onclick = () => { isParentAuthenticated = false; renderAll(); toast("ロック したよ"); };
     document.getElementById("parentModeBtn").onclick = () => {
-      if (!isParentAuthenticated && prompt("親PIN（記念日を４桁で入力してね‼）") !== PARENT_PIN) return toast("ピン が ちがうよ");
+      if (!isParentAuthenticated && prompt("親PIN（0526）") !== PARENT_PIN) return toast("ピン が ちがうよ");
       isParentAuthenticated = true; openParentPanel();
     };
     function openParentPanel() {
