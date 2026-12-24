@@ -41,8 +41,9 @@
       font: inherit; cursor: pointer; border: 1px solid var(--border);
       background: var(--card); color: var(--text); border-radius: 10px; padding: 7px 12px; font-weight: 600;
     }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
     button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    button.dark { background: #0f172a; border-color: #0f172a; color: #fff; }
     button.success { background: var(--success); border-color: var(--success); color: #fff; }
     button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
     button.ghost { background: transparent; }
@@ -87,10 +88,84 @@
     .modal { background: #fff; border-radius: 18px; width: 100%; max-width: 520px; max-height: 88vh; overflow: auto; padding: 18px; display: grid; gap: 12px; }
     .toast { position: fixed; bottom: calc(76px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 10px 16px; border-radius: 999px; font-size: 13px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 60; }
     .toast.show { opacity: 1; }
-    canvas { width: 100%; max-width: 340px; height: 150px; border-radius: 14px; border: 2px dashed var(--border); touch-action: none; background: #f1f5f9; }
     .muted { color: var(--muted); font-size: 13px; }
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     @media (max-width: 560px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .scratch-stage {
+      position: relative;
+      width: 100%;
+      max-width: 340px;
+      height: 170px;
+      margin: 0 auto;
+      border-radius: 16px;
+      border: 3px dashed #f59e0b;
+      overflow: hidden;
+      background: #fde68a;
+      display: grid;
+      place-items: center;
+      user-select: none;
+    }
+    .scratch-prize-layer {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      background: #fde68a;
+    }
+    .scratch-prize-value {
+      font-size: 46px;
+      font-weight: 900;
+      color: #dc2626;
+      letter-spacing: 0.02em;
+    }
+    #scratchCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: crosshair;
+      transition: opacity 0.35s ease;
+    }
+    #scratchCanvas.cleared {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .scratch-btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      width: 100%;
+      max-width: 340px;
+      margin: 0 auto;
+    }
+    .scratch-btn-row button {
+      padding: 12px 10px;
+      border-radius: 12px;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .odds-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      width: 100%;
+    }
+    .odds-chip {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 9px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #f8fafc;
+      font-weight: 700;
+      font-size: 14px;
+    }
+    .odds-chip .pt { color: #e11d48; }
+    .odds-chip .pct { color: #334155; }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
@@ -112,7 +187,7 @@
     <section id="summaryBar" class="summary-bar" style="display:none;"></section>
     <section class="wallet-card">
       <div class="card-header">
-        <strong id="walletTitle">たけはる の おさいふ</strong>
+        <strong id="walletTitle">兄 の おさいふ</strong>
         <span id="walletSyncNote" style="font-size:12px;opacity:0.9;">じどうどうき</span>
       </div>
       <div class="wallet-points"><span id="walletPoints">0</span> pt</div>
@@ -139,13 +214,23 @@
   <script>
     const SUPABASE_URL = "https://vkvcnxhzgwswodhvpvvp.supabase.co";
     const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZrdmNueGh6Z3dzd29kaHZwdnZwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc2MzAwOTIsImV4cCI6MjExMzIwNjA5Mn0.gXe83KeYiJJ8ZdLFSbx-tLrT2dHsqrlQ-bgJtSskv3o";
-    const ROOM_ID = "hiokifam526";
 
-    const STORAGE_KEY = "choreWallet_sync_v1";
-    const GIVER_KEY = "choreWallet_lastGiver";
-    const CUSTOM_GIVER_KEY = "choreWallet_customGiver";
-    const SOUND_MODE_KEY = "choreWallet_soundMode";
-    const PARENT_PIN = "0526";
+    const rawRoomParam = new URLSearchParams(window.location.search).get("room") || "";
+    const ROOM_ID = rawRoomParam.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 40) || "hiokifam526";
+    const ROOM_SCOPE = `room_${ROOM_ID}`;
+
+    const STORAGE_KEY = `choreWallet_sync_v1_${ROOM_SCOPE}`;
+    const GIVER_KEY = `choreWallet_lastGiver_${ROOM_SCOPE}`;
+    const CUSTOM_GIVER_KEY = `choreWallet_customGiver_${ROOM_SCOPE}`;
+    const SOUND_MODE_KEY = `choreWallet_soundMode_${ROOM_SCOPE}`;
+    const DEFAULT_PARENT_PIN = "0000";
+
+    const SCRATCH_TABLE = [
+      { prize: 10,  weight: 15 },
+      { prize: 20,  weight: 40 },
+      { prize: 50,  weight: 35 },
+      { prize: 100, weight: 10 }
+    ];
 
     const SOUND_ORDER = ["chime", "fanfare", "off"];
     const SOUND_LABELS_PARENT = {
@@ -191,18 +276,22 @@
       amber:   { label: "オレンジ系",   primary: "#d97706", soft: "#fef3c7", dark: "#92400e" }
     };
     const DEFAULT_DATA = {
+      parentPin: DEFAULT_PARENT_PIN,
       accounts: [
-        { id: "acc-take", name: "たけはる", pin: "0530", theme: "rose", points: 0, count: 0, tickets: 0, pendingApprovals: [], history: [] },
-        { id: "acc-chih", name: "ちはる", pin: "0627", theme: "sky",  points: 0, count: 0, tickets: 0, pendingApprovals: [], history: [] }
+        { id: "acc-ani",     name: "兄", pin: "1111", theme: "rose", points: 0, count: 0, tickets: 0, pendingApprovals: [], history: [] },
+        { id: "acc-otouto",  name: "弟", pin: "2222", theme: "sky",  points: 0, count: 0, tickets: 0, pendingApprovals: [], history: [] }
       ],
       chores: [
-        { id: "c1", title: "くつを そろえる", points: 20 },
-        { id: "c2", title: "おさらを さげる", points: 30 },
-        { id: "c3", title: "おふろ そうじ", points: 80 }
+        { id: "c1", title: "せんたく物お手伝い", points: 20 },
+        { id: "c2", title: "お風呂そうじ",       points: 30 },
+        { id: "c3", title: "シューズあらい",     points: 30 },
+        { id: "c4", title: "1日楽しくすごす",    points: 18 }
       ],
       rewards: [
-        { id: "r1", title: "おかしを 1つ えらぶ", cost: 100 },
-        { id: "r2", title: "ゲーム じかん +30ふん", cost: 250 }
+        { id: "r1", title: "ガチャガチャ１回券", cost: 200 },
+        { id: "r2", title: "おかし200円分券",    cost: 150 },
+        { id: "r3", title: "ジュース１本券",     cost: 100 },
+        { id: "r4", title: "ゲームができる券",   cost: 250 }
       ]
     };
 
@@ -219,6 +308,12 @@
     let isApplyingRemote = false;
     let audioCtx = null;
     let syncStatusKey = "local";
+
+    let activeScratch = null;
+
+    function getParentPin() {
+      return /^\d{4}$/.test(state.parentPin || "") ? state.parentPin : DEFAULT_PARENT_PIN;
+    }
 
     function unlockAudio() {
       if (soundMode === "off") return;
@@ -283,7 +378,10 @@
     function loadLocal() {
       try {
         const raw = JSON.parse(localStorage.getItem(STORAGE_KEY));
-        if (raw && Array.isArray(raw.accounts) && raw.accounts.length) return raw;
+        if (raw && Array.isArray(raw.accounts) && raw.accounts.length) {
+          if (!/^\d{4}$/.test(raw.parentPin || "")) raw.parentPin = DEFAULT_PARENT_PIN;
+          return raw;
+        }
       } catch (_) {}
       return structuredClone(DEFAULT_DATA);
     }
@@ -298,6 +396,7 @@
       const nextTotal = sumPoints(next);
       isApplyingRemote = true;
       state = next;
+      if (!/^\d{4}$/.test(state.parentPin || "")) state.parentPin = DEFAULT_PARENT_PIN;
       if (!state.accounts.some(a => a.id === currentAccountId)) {
         currentAccountId = state.accounts[0].id;
       }
@@ -463,6 +562,144 @@
           <div class="actions">${isParentAuthenticated ? `<button class="success" onclick="approveItem('${acc.id}','${item.id}')">承認</button><button class="danger" onclick="rejectItem('${acc.id}','${item.id}')">承認しない</button>` : `<span class="badge pending">${pendingLabel(item.status)}</span>`}</div>
         </div>`).join("")}</div>`;
     }
+
+    function drawSilverCover(canvas, label) {
+      const ctx = canvas.getContext("2d");
+      ctx.globalCompositeOperation = "source-over";
+      const grad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+      grad.addColorStop(0, "#cbd5e1");
+      grad.addColorStop(0.5, "#e2e8f0");
+      grad.addColorStop(1, "#94a3b8");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "#1e293b";
+      ctx.font = "bold 22px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, canvas.width / 2, canvas.height / 2);
+    }
+
+    function bindScratchCanvas() {
+      const canvas = document.getElementById("scratchCanvas");
+      if (!canvas) return;
+      const inGame = activeScratch && activeScratch.accId === currentAccountId;
+      if (!inGame) {
+        canvas.classList.remove("cleared");
+        drawSilverCover(canvas, "「1枚使う」をおしてね");
+        canvas.onpointerdown = null;
+        canvas.onpointermove = null;
+        return;
+      }
+      if (activeScratch.revealed) {
+        canvas.classList.add("cleared");
+        return;
+      }
+      canvas.classList.remove("cleared");
+      drawSilverCover(canvas, "ここをこすってね！");
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      let drawing = false;
+      let moveCount = 0;
+
+      const calcClearedRatio = () => {
+        const img = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        let cleared = 0;
+        let total = 0;
+        for (let i = 3; i < img.length; i += 16) {
+          total++;
+          if (img[i] < 128) cleared++;
+        }
+        return total ? cleared / total : 0;
+      };
+
+      const revealAllIfEnough = () => {
+        if (!activeScratch || activeScratch.revealed) return;
+        const ratio = calcClearedRatio();
+        if (ratio >= 0.70) {
+          activeScratch.revealed = true;
+          canvas.classList.add("cleared");
+          const resultEl = document.getElementById("scratchResult");
+          if (resultEl) {
+            resultEl.innerHTML = `🎉 <strong>+${activeScratch.prize} pt</strong> あたり！「結果を確定」でポイントが入るよ`;
+          }
+          playPointSound("scratch");
+        }
+      };
+
+      const scratchAt = (e) => {
+        if (!activeScratch || activeScratch.revealed) return;
+        const rect = canvas.getBoundingClientRect();
+        const cx = (e.touches ? e.touches[0].clientX : e.clientX);
+        const cy = (e.touches ? e.touches[0].clientY : e.clientY);
+        const x = (cx - rect.left) * (canvas.width / rect.width);
+        const y = (cy - rect.top) * (canvas.height / rect.height);
+        ctx.globalCompositeOperation = "destination-out";
+        ctx.beginPath();
+        ctx.arc(x, y, 24, 0, Math.PI * 2);
+        ctx.fill();
+        moveCount++;
+        if (moveCount % 4 === 0) revealAllIfEnough();
+      };
+
+      canvas.onpointerdown = (e) => {
+        drawing = true;
+        scratchAt(e);
+      };
+      canvas.onpointermove = (e) => {
+        if (!drawing) return;
+        e.preventDefault();
+        scratchAt(e);
+      };
+      const stopDrawing = () => {
+        if (!drawing) return;
+        drawing = false;
+        revealAllIfEnough();
+      };
+      canvas.onpointerup = stopDrawing;
+      canvas.onpointercancel = stopDrawing;
+      canvas.onpointerleave = stopDrawing;
+    }
+
+    function renderScratchTab(acc, el) {
+      const totalWeight = SCRATCH_TABLE.reduce((s, item) => s + item.weight, 0);
+      const inGame = activeScratch && activeScratch.accId === acc.id;
+      const prizeText = inGame ? `${activeScratch.prize} pt` : "? pt";
+      const resultMsg = inGame
+        ? (activeScratch.revealed ? `🎉 <strong>+${activeScratch.prize} pt</strong> あたり！` : "指で銀色部分をこすってね！（7割削ると全部見えるよ）")
+        : "";
+      el.innerHTML = `
+        <div class="card" style="text-align:center;">
+          <div class="card-header" style="justify-content:center;">
+            <strong>🎟️ スクラッチチャンス</strong>
+          </div>
+          <p class="muted" style="margin:0;">指で銀色部分をこすってボーナスを出そう！</p>
+          <p class="muted" style="margin:0;">${isParentAuthenticated ? "所持チケット" : "もっている けん"}: <strong>${acc.tickets}</strong> ${isParentAuthenticated ? "枚" : "まい"}</p>
+          <div class="scratch-stage">
+            <div class="scratch-prize-layer">
+              <div class="scratch-prize-value">${prizeText}</div>
+            </div>
+            <canvas id="scratchCanvas" width="340" height="170"></canvas>
+          </div>
+          <div class="scratch-btn-row">
+            <button class="dark" ${acc.tickets <= 0 || inGame ? "disabled" : ""} onclick="startScratch()">1枚使う</button>
+            <button class="primary" ${!inGame ? "disabled" : ""} onclick="confirmScratch()">結果を確定</button>
+          </div>
+          <div id="scratchResult" class="muted">${resultMsg}</div>
+          <div style="text-align:left;margin-top:6px;">
+            <div style="font-weight:700;font-size:14px;margin-bottom:8px;">当たり確率（合計 ${totalWeight}%）</div>
+            <div class="odds-grid">
+              ${SCRATCH_TABLE.map(item => `
+                <div class="odds-chip">
+                  <span class="pt">${item.prize} pt</span>
+                  <span class="pct">${item.weight}%</span>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        </div>
+      `;
+      bindScratchCanvas();
+    }
+
     function renderTab() {
       const acc = getAccount(), el = document.getElementById("tabContent");
       const emptyHist = isParentAuthenticated ? "履歴なし" : "まだ ないよ";
@@ -478,7 +715,7 @@
       } else if (currentTab === "rewards") {
         el.innerHTML = `<div class="card"><div class="card-header"><strong>${isParentAuthenticated ? "ご褒美一覧" : "ごほうび いちらん"}</strong>${isParentAuthenticated ? `<button class="primary" onclick="openRewardModal()">＋ 追加</button>` : ""}</div>${state.rewards.map((r, idx) => `<div class="list-item"><div><strong>${r.title}</strong><div class="muted">${r.cost} pt</div></div><div class="actions"><button class="success" ${acc.points < r.cost ? "disabled" : ""} onclick="redeemReward('${r.id}')">${isParentAuthenticated ? "交換する" : "こうかんする"}</button>${isParentAuthenticated ? `<button class="mini" ${idx===0?"disabled":""} onclick="moveListItem('rewards',${idx},-1)">↑</button><button class="mini" ${idx===state.rewards.length-1?"disabled":""} onclick="moveListItem('rewards',${idx},1)">↓</button><button onclick="openRewardModal('${r.id}')">編集</button><button class="danger" onclick="deleteReward('${r.id}')">削除</button>` : ""}</div></div>`).join("")}</div>`;
       } else if (currentTab === "scratch") {
-        el.innerHTML = `<div class="card" style="justify-items:center;text-align:center;"><strong>スクラッチくじ</strong><p class="muted" style="margin:0;">${isParentAuthenticated ? "所持チケット" : "もっている けん"}: <strong>${acc.tickets}</strong> ${isParentAuthenticated ? "枚" : "まい"}</p><canvas id="scratchCanvas" width="340" height="150"></canvas><button class="primary" ${acc.tickets <= 0 ? "disabled" : ""} onclick="startScratch()">${isParentAuthenticated ? "削る" : "けずる"}</button><div id="scratchResult" class="muted"></div></div>`;
+        renderScratchTab(acc, el);
       } else {
         el.innerHTML = `<div class="card"><div class="card-header"><strong>${isParentAuthenticated ? `履歴（${acc.name}）` : `${acc.name} の りれき`}</strong>${isParentAuthenticated ? `<button onclick="exportJson()">JSON書き出し</button>` : ""}</div>${acc.history.map((h,i) => renderHistoryRow(acc, h, i)).join("") || `<p class="muted" style="margin:0;">${emptyHist}</p>`}</div>`;
       }
@@ -557,55 +794,54 @@
       acc.points -= r.cost; addHistory(acc, `ごほうび こうかん: ${r.title}`, -r.cost);
       saveState(); renderAll(); toast(isParentAuthenticated ? "交換しました" : "こうかん したよ！");
     }
-    function startScratch() {
-      const acc = getAccount(); if (acc.tickets <= 0) return;
-      acc.tickets -= 1;
-      const table = [
-        { prize: 10,  weight: 15 },
-        { prize: 20,  weight: 40 },
-        { prize: 50,  weight: 35 },
-        { prize: 100, weight: 10 }
-      ];
-      const total = table.reduce((sum, item) => sum + item.weight, 0);
+
+    function pickScratchPrize() {
+      const total = SCRATCH_TABLE.reduce((sum, item) => sum + item.weight, 0);
       let r = Math.random() * total;
-      let prize = table[0].prize;
-      for (const item of table) {
+      for (const item of SCRATCH_TABLE) {
         r -= item.weight;
-        if (r <= 0) {
-          prize = item.prize;
-          break;
-        }
+        if (r <= 0) return item.prize;
       }
-      acc.points += prize; addHistory(acc, "スクラッチ あたり", prize);
-      saveState(); renderHeaderAndWallet(); playPointSound("scratch");
-      const canvas = document.getElementById("scratchCanvas"), ctx = canvas.getContext("2d");
-      ctx.globalCompositeOperation = "source-over"; ctx.fillStyle = "#cbd5e1"; ctx.fillRect(0,0,canvas.width,canvas.height);
-      ctx.fillStyle = "#334155"; ctx.font = "bold 20px sans-serif"; ctx.textAlign = "center"; ctx.fillText("こすってね！", canvas.width/2, canvas.height/2+7);
-      let drawing = false, revealed = false;
-      const at = (e) => {
-        const rect = canvas.getBoundingClientRect();
-        const cx = e.touches ? e.touches[0].clientX : e.clientX, cy = e.touches ? e.touches[0].clientY : e.clientY;
-        ctx.globalCompositeOperation = "destination-out"; ctx.beginPath();
-        ctx.arc((cx-rect.left)*(canvas.width/rect.width), (cy-rect.top)*(canvas.height/rect.height), 22, 0, Math.PI*2); ctx.fill();
-        if (!revealed) { revealed = true; document.getElementById("scratchResult").innerHTML = `🎉 <strong>+${prize} pt</strong> あたり！`; }
-      };
-      canvas.onpointerdown = (e) => { drawing = true; at(e); };
-      canvas.onpointermove = (e) => { if (drawing) at(e); };
-      window.addEventListener("pointerup", () => { drawing = false; }, { once: true });
+      return SCRATCH_TABLE[0].prize;
     }
+
+    function startScratch() {
+      const acc = getAccount();
+      if (acc.tickets <= 0) return;
+      if (activeScratch && activeScratch.accId === acc.id) return;
+      acc.tickets -= 1;
+      const prize = pickScratchPrize();
+      activeScratch = { accId: acc.id, prize, revealed: false };
+      saveState();
+      renderAll();
+    }
+
+    function confirmScratch() {
+      if (!activeScratch || activeScratch.accId !== currentAccountId) return;
+      const acc = getAccount();
+      const prize = activeScratch.prize;
+      acc.points += prize;
+      addHistory(acc, "スクラッチ あたり", prize);
+      activeScratch = null;
+      saveState();
+      renderAll();
+      playPointSound("scratch");
+      toast(`+${prize} pt ゲット！`);
+    }
+
     function openChoreModal(id=null) { if (!isParentAuthenticated) return; const it = id ? state.chores.find(c=>c.id===id) : { title:"", points:30 }; openModal(`<strong>${id?"編集":"追加"}</strong><input id="choreTitle" value="${it.title}" placeholder="名前"/><input id="chorePoints" type="number" value="${it.points}"/><div class="actions"><button class="primary" onclick="saveChore('${id||""}')">保存</button><button onclick="closeModal()">取消</button></div>`); }
     function saveChore(id) { if (!isParentAuthenticated) return; const t = document.getElementById("choreTitle").value.trim(), p = parseInt(document.getElementById("chorePoints").value,10); if (!t || isNaN(p)) return; if (id) { const c=state.chores.find(x=>x.id===id); if(c){c.title=t;c.points=p;} } else state.chores.push({id:"c-"+Date.now(),title:t,points:p}); saveState(); closeModal(); renderTab(); }
     function deleteChore(id) { if (!isParentAuthenticated || !confirm("削除しますか？")) return; state.chores = state.chores.filter(c=>c.id!==id); saveState(); renderTab(); }
     function openRewardModal(id=null) { if (!isParentAuthenticated) return; const it = id ? state.rewards.find(r=>r.id===id) : { title:"", cost:100 }; openModal(`<strong>${id?"編集":"追加"}</strong><input id="rewardTitle" value="${it.title}" placeholder="名前"/><input id="rewardCost" type="number" value="${it.cost}"/><div class="actions"><button class="primary" onclick="saveReward('${id||""}')">保存</button><button onclick="closeModal()">取消</button></div>`); }
     function saveReward(id) { if (!isParentAuthenticated) return; const t = document.getElementById("rewardTitle").value.trim(), c = parseInt(document.getElementById("rewardCost").value,10); if (!t || isNaN(c)) return; if (id) { const r=state.rewards.find(x=>x.id===id); if(r){r.title=t;r.cost=c;} } else state.rewards.push({id:"r-"+Date.now(),title:t,cost:c}); saveState(); closeModal(); renderTab(); }
     function deleteReward(id) { if (!isParentAuthenticated || !confirm("削除しますか？")) return; state.rewards = state.rewards.filter(r=>r.id!==id); saveState(); renderTab(); }
-    document.getElementById("switchAccountBtn").onclick = () => openModal(`<strong>${isParentAuthenticated ? "アカウント切替" : "アカウント を かえる"}</strong>${state.accounts.map(a=>`<div class="list-item"><strong>${a.name}</strong><button onclick="promptLogin('${a.id}')">${isParentAuthenticated ? "ログイン" : "ログイン"}</button></div>`).join("")}<button onclick="closeModal()">${isParentAuthenticated ? "閉じる" : "とじる"}</button>`);
+    document.getElementById("switchAccountBtn").onclick = () => openModal(`<strong>${isParentAuthenticated ? "アカウント切替" : "アカウント を かえる"}</strong>${state.accounts.map(a=>`<div class="list-item"><strong>${a.name}</strong><button onclick="promptLogin('${a.id}')">ログイン</button></div>`).join("")}<button onclick="closeModal()">${isParentAuthenticated ? "閉じる" : "とじる"}</button>`);
     function promptLogin(id) {
       const a = state.accounts.find(x=>x.id===id); if (!a) return;
       if (isParentAuthenticated) { currentAccountId = a.id; closeModal(); renderAll(); return; }
       const pin = prompt(`${a.name} の ピン`); if (pin === null) return;
       if (pin === a.pin) { currentAccountId = a.id; isParentAuthenticated = false; closeModal(); renderAll(); }
-      else if (pin === PARENT_PIN) { currentAccountId = a.id; isParentAuthenticated = true; closeModal(); renderAll(); }
+      else if (pin === getParentPin()) { currentAccountId = a.id; isParentAuthenticated = true; closeModal(); renderAll(); }
       else toast("ピン が ちがうよ");
     }
     document.getElementById("soundToggleBtn").onclick = () => {
@@ -619,7 +855,7 @@
     };
     document.getElementById("lockBtn").onclick = () => { isParentAuthenticated = false; renderAll(); toast("ロック したよ"); };
     document.getElementById("parentModeBtn").onclick = () => {
-      if (!isParentAuthenticated && prompt("親PIN（記念日を４桁で入力‼）") !== PARENT_PIN) return toast("ピン が ちがうよ");
+      if (!isParentAuthenticated && prompt("4桁を入力してください！") !== getParentPin()) return toast("ピン が ちがうよ");
       isParentAuthenticated = true; openParentPanel();
     };
     function openParentPanel() {
@@ -644,12 +880,26 @@
             <button onclick="adjustPoints(-50, document.getElementById('customReasonInput')?.value || '')">-50</button>
           </div>
         </div>
+        <div class="card"><strong>親PIN変更（現在: ${getParentPin()}）</strong>
+          <div class="grid-2">
+            <input id="newParentPinInput" type="text" inputmode="numeric" maxlength="4" placeholder="新しい4桁の数字" />
+            <button class="primary" onclick="saveParentPin()">親PINを変更</button>
+          </div>
+        </div>
         <div class="card"><strong>アカウント管理</strong>
           ${state.accounts.map((a,i)=>`<div class="list-item"><div class="grid-2" style="flex:1;"><input id="n-${i}" value="${a.name}"/><input id="p-${i}" value="${a.pin}" maxlength="4"/><select id="t-${i}">${Object.entries(THEMES).map(([k,v])=>`<option value="${k}" ${a.theme===k?"selected":""}>${v.label}</option>`).join("")}</select><button onclick="saveAcc(${i})">保存</button></div></div>`).join("")}
           <div class="grid-2"><input id="nn" placeholder="名前"/><input id="np" placeholder="4桁PIN" maxlength="4"/></div><button onclick="addAcc()">＋ 追加</button>
         </div>
         <div class="card"><strong>バックアップ</strong><button onclick="exportJson()">JSON書き出し</button></div>
       `);
+    }
+    function saveParentPin(){
+      const p = (document.getElementById("newParentPinInput")?.value || "").trim();
+      if (!/^\d{4}$/.test(p)) return toast("4桁の数字を入力してください");
+      state.parentPin = p;
+      saveState();
+      toast(`親PINを ${p} に変更しました`);
+      openParentPanel();
     }
     function setGiver(g){ lastGiver=g; localStorage.setItem(GIVER_KEY,g); openParentPanel(); }
     function resolveGiverInfo(){
@@ -681,8 +931,18 @@
       if (!rawPt || isNaN(d) || d === 0) return toast("0以外のポイント数を入力してください");
       adjustPoints(d, reason);
     }
-    function saveAcc(i){ const n=document.getElementById(`n-${i}`).value.trim(), p=document.getElementById(`p-${i}`).value.trim(), t=document.getElementById(`t-${i}`).value; if(!n||!/^\d{4}$/.test(p)||p===PARENT_PIN) return toast("入力を確認してください"); state.accounts[i].name=n; state.accounts[i].pin=p; state.accounts[i].theme=t; saveState(); renderAll(); openParentPanel(); }
-    function addAcc(){ const n=document.getElementById("nn").value.trim(), p=document.getElementById("np").value.trim(); if(!n||!/^\d{4}$/.test(p)||p===PARENT_PIN) return toast("入力を確認してください"); state.accounts.push({id:"acc-"+Date.now(),name:n,pin:p,theme:"emerald",points:0,count:0,tickets:0,pendingApprovals:[],history:[]}); saveState(); renderAll(); openParentPanel(); }
+    function saveAcc(i){
+      const n=document.getElementById(`n-${i}`).value.trim(), p=document.getElementById(`p-${i}`).value.trim(), t=document.getElementById(`t-${i}`).value;
+      if(!n||!/^\d{4}$/.test(p)||p===getParentPin()) return toast("入力を確認してください（親PINと同じ番号は使えません）");
+      state.accounts[i].name=n; state.accounts[i].pin=p; state.accounts[i].theme=t;
+      saveState(); renderAll(); openParentPanel();
+    }
+    function addAcc(){
+      const n=document.getElementById("nn").value.trim(), p=document.getElementById("np").value.trim();
+      if(!n||!/^\d{4}$/.test(p)||p===getParentPin()) return toast("入力を確認してください（親PINと同じ番号は使えません）");
+      state.accounts.push({id:"acc-"+Date.now(),name:n,pin:p,theme:"emerald",points:0,count:0,tickets:0,pendingApprovals:[],history:[]});
+      saveState(); renderAll(); openParentPanel();
+    }
     function exportJson(){ const b=new Blob([JSON.stringify(state,null,2)],{type:"application/json"}); const u=URL.createObjectURL(b); const a=document.createElement("a"); a.href=u; a.download="chore-wallet-backup.json"; a.click(); URL.revokeObjectURL(u); }
     document.querySelectorAll(".bottom-nav button").forEach(b=>b.onclick=()=>{ currentTab=b.dataset.tab; renderAll(); });
     document.getElementById("modalBackdrop").onclick=(e)=>{ if(e.target.id==="modalBackdrop") closeModal(); };
